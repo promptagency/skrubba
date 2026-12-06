@@ -4,6 +4,10 @@ Notable changes to Skrubba. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Changed
+
+- **New footer signature.** The footer now reads "Skrubba är ett gratisverktyg från Prompt Agency." with a link to Prompt Agency's other free tools, the same signature as in Prompt Agency's other tools. Screen readers hear that both links open in a new tab.
+
 ## [1.9.5] - 2026-11-11
 
 ### Fixed

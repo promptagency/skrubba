@@ -137,9 +137,10 @@ Skrubba används av den som jobbar med andras personuppgifter eller andras hemli
 | read.sheet | Blad: {name} |
 | read.slide | Bild {n} |
 | key.close | Stäng |
-| footer.byline | {app} av {author} ({agency}). |
-| footer.author | Micke Quick |
+| footer.byline | {app} är ett gratisverktyg från {agency}. {tools} |
 | footer.agency | Prompt Agency |
+| footer.tools | Fler gratisverktyg |
+| footer.newTab | (öppnas i ny flik) |
 | footer.credits | Bygger på {maskera} (MIT) av Hägvall Labs och {kbbert} (CC0) från Kungliga biblioteket. Källkod till Skrubba finns på {github}. |
 | footer.maskera | maskera |
 | footer.kbbert | KB-BERT |
@@ -184,6 +185,11 @@ Skrubba används av den som jobbar med andras personuppgifter eller andras hemli
 - `footer.byline`: första raden i sidfoten. {app} är Skrubba i fetstil, {author} länkar till mickequick.se och {agency} till promptagency.se, båda i en ny flik så att texten i Skrubba finns kvar. Nytt 2026-10-12, ägarens formulering.
 - `footer.credits`: andra raden i sidfoten. {github} länkar till kodförrådet i en ny flik när det är publikt (`REPO_URL` i `src/config.ts`), annars är det vanlig text. Ändrad 2026-10-12, ägarens formulering, med ägarens stavning "Github".
 - `footer.version`: sista raden i sidfoten. {version} är versionen i `package.json`, satt när appen byggs. Nytt 2026-10-12.
+
+Ändrat 2026-12-06, gemensam signatur för Prompt Agencys gratisverktyg (promptagency-se, `PLAN.md` punkt 13, beslutad av ägaren 2026-12-05):
+
+- `footer.byline`: "av Micke Quick" är borta, avsändaren är Prompt Agency. {agency} länkar till promptagency.se och {tools} ("Fler gratisverktyg", `footer.tools`) till promptagency.se/verktyg, båda med `utm_source=skrubba` och i en ny flik.
+- `footer.newTab`: skärmläsartext efter de två länkarna i signaturen.
 
 Ändrat 2026-10-10, andra omgången:
 

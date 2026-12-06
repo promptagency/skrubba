@@ -3,14 +3,16 @@ import { expect, test } from "@playwright/test";
 import { REPO_URL } from "../../src/config.ts";
 import { openReady } from "./helpers.ts";
 
-test("the footer starts with who made Skrubba, linked in new tabs", async ({ page }) => {
+test("the footer starts with the shared signature, linked in new tabs with UTM tags", async ({ page }) => {
   await openReady(page);
   const byline = page.locator(".site-footer p").first();
-  await expect(byline).toHaveText("Skrubba av Micke Quick (Prompt Agency).");
+  await expect(byline).toHaveText(
+    "Skrubba är ett gratisverktyg från Prompt Agency (öppnas i ny flik). Fler gratisverktyg (öppnas i ny flik)",
+  );
   await expect(byline.locator("strong")).toHaveText("Skrubba");
   for (const [name, href] of [
-    ["Micke Quick", "https://mickequick.se"],
-    ["Prompt Agency", "https://promptagency.se"],
+    ["Prompt Agency (öppnas i ny flik)", "https://promptagency.se/?utm_source=skrubba&utm_medium=verktyg"],
+    ["Fler gratisverktyg (öppnas i ny flik)", "https://promptagency.se/verktyg?utm_source=skrubba&utm_medium=verktyg"],
   ]) {
     const link = byline.getByRole("link", { name, exact: true });
     await expect(link).toHaveAttribute("href", href);
