@@ -4,6 +4,8 @@ Notable changes to Skrubba. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [1.9.6] - 2026-12-06
+
 ### Changed
 
 - **New footer signature.** The footer now reads "Skrubba är ett gratisverktyg från Prompt Agency." with a link to Prompt Agency's other free tools, the same signature as in Prompt Agency's other tools. Screen readers hear that both links open in a new tab.
@@ -340,7 +342,8 @@ First tagged version, before the public launch.
 - **Light and dark themes**, keyboard shortcuts, and a layout that works down to 390 px. Checked against WCAG 2.2 AA with axe-core.
 - **Privacy by construction.** No requests to any other origin (enforced by a Content Security Policy and tested), and no text stored in localStorage, sessionStorage, IndexedDB or cookies (tested).
 
-[Unreleased]: https://github.com/promptagency/skrubba/compare/v1.9.5...HEAD
+[Unreleased]: https://github.com/promptagency/skrubba/compare/v1.9.6...HEAD
+[1.9.6]: https://github.com/promptagency/skrubba/compare/v1.9.5...v1.9.6
 [1.9.5]: https://github.com/promptagency/skrubba/compare/v1.9.4...v1.9.5
 [1.9.4]: https://github.com/promptagency/skrubba/compare/v1.9.3...v1.9.4
 [1.9.3]: https://github.com/promptagency/skrubba/compare/v1.9.2...v1.9.3
