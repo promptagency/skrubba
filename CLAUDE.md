@@ -52,6 +52,7 @@ Both must feel equally easy. Sector does not matter; an HR person at an ad agenc
 - One page, two operations picked with a switch: Skrubba (mask) and Avskrubba (restore). Input on the left, the button between the panes runs it, the result on the right, then Kopiera. The items found (Uppgifter), the kodnyckel (placeholder → real value list, not an encryption key), Vanliga frågor and Så här funkar det (a captioned video, re-recorded with `npm run demo-video` after visible changes) are windows on top. No wizard. See `docs/UX.md`.
 - Commit small, one feature per commit, with the test that proves it.
 - Work on the `dev` branch, never on `main`. `main` is production and only moves by being fast-forwarded to `dev` at a release (`docs/DEPLOY.md`, "Branches"). Every push to `dev` runs the full test suite and gets a preview at `dev.skrubba.pages.dev`.
+- The footer byline is the signature shared by all of Prompt Agency's free tools, specified in the promptagency-se repo, `PLAN.md` item 13. Change it there first, then in every tool.
 
 ## Out of scope for v1
 

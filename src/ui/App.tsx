@@ -5,7 +5,7 @@ import { type Entity, type EntityType, keyFileName, type MaskInput, parseKey, pa
 import { currentKey, freshEntities, panelEntities } from "../state/session.ts";
 import { useSession } from "../state/SessionContext.tsx";
 import { copyText } from "./clipboard.ts";
-import { AGENCY_URL, APP_NAME, AUTHOR_URL, FEEDBACK_EMAIL, KBBERT_URL, MASKERA_URL, REPO_URL } from "../config.ts";
+import { AGENCY_URL, APP_NAME, FEEDBACK_EMAIL, KBBERT_URL, MASKERA_URL, REPO_URL, TOOLS_URL } from "../config.ts";
 import { countLabel, EXAMPLE, t } from "./copy.ts";
 import { APP_VERSION } from "./version.ts";
 import { DropZone } from "./DropZone.tsx";
@@ -636,8 +636,16 @@ export function App() {
         <p>
           {fill(t("footer.byline"), {
             app: <strong>{APP_NAME}</strong>,
-            author: <ExternalLink href={AUTHOR_URL}>{t("footer.author")}</ExternalLink>,
-            agency: <ExternalLink href={AGENCY_URL}>{t("footer.agency")}</ExternalLink>,
+            agency: (
+              <ExternalLink href={AGENCY_URL}>
+                {t("footer.agency")} <span className="sr-only">{t("footer.newTab")}</span>
+              </ExternalLink>
+            ),
+            tools: (
+              <ExternalLink href={TOOLS_URL}>
+                {t("footer.tools")} <span className="sr-only">{t("footer.newTab")}</span>
+              </ExternalLink>
+            ),
           })}
         </p>
         <p>

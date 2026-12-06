@@ -5,9 +5,9 @@ export const APP_URL = "https://skrubba.app";
 export const REPO_URL = "https://github.com/promptagency/skrubba";
 /** Where "Blev något fel? Berätta." sends its email. */
 export const FEEDBACK_EMAIL = "micke@promptagency.se";
-/** Linked from the footer byline. */
-export const AUTHOR_URL = "https://mickequick.se";
-export const AGENCY_URL = "https://promptagency.se";
+/** Linked from the footer byline. The UTM tags let Prompt Agency's Plausible see visits from Skrubba, since Skrubba sends no referrer. */
+export const AGENCY_URL = "https://promptagency.se/?utm_source=skrubba&utm_medium=verktyg";
+export const TOOLS_URL = "https://promptagency.se/verktyg?utm_source=skrubba&utm_medium=verktyg";
 /** Linked from the footer credits. KB-BERT is KBLab's page on Hugging Face; it has no GitHub repo of its own. */
 export const MASKERA_URL = "https://github.com/joelhagvall/maskera";
 export const KBBERT_URL = "https://huggingface.co/KBLab";
