@@ -36,12 +36,15 @@ src/
     ooxml.ts textBuilder.ts
     formats/             docx odt xlsx pptx doc msg eml html rtf text pdf (+ pdfLines, mail)
   state/
-    session.ts           reducer + selectors: text, entities, word list, key, Byt tillbaka (memory only)
-    SessionContext.tsx   React context holding the session and the masker
+    createSession.ts     the session: holds the state and the masker, and decides when to detect, mask and restore
+    session.ts           its state: reducer + selectors (memory only)
+    SessionContext.tsx   hands the one session to React
   ui/
-    App.tsx, ModeTabs, Editor (textarea + overlay), EntityPanel,
-    RestoreView, KeyView, StatusBar, Toast
-    FaqDialog.tsx        Vanliga frågor window
+    App.tsx              the page: both modes, focus, clipboard, confirm questions, downloads, toasts
+    Editor, TextPane     the input (textarea + overlay) and the plain panes
+    EntityPanel, KeyView, FileWindow, FaqDialog, HowtoDialog
+                         the windows on top, all in Modal
+    copy.ts              every Swedish string
   sw/
     sw.ts, core.ts       offline service worker (built to dist/sw.js)
     kill.ts              kill switch, built instead with SW_KILL=1 (see README)
@@ -56,6 +59,17 @@ public/
 ```
 
 Only `engine/rules.ts` (`@maskera/core`), `engine/nerModel.ts` (`maskera`) and `engine/worker.ts` (`@huggingface/transformers`) import the engine libraries. `nerModel.ts` is reached only from the worker and from Node tests, so the main bundle never contains the model package.
+
+## Session
+
+`createSession(masker)` is a plain module, without React, so its timing is tested in Vitest with an engine whose model run the test ends by hand (`createSession.test.ts`). The UI calls it with what the user did (`setText`, `scrub`, `newText`, `loadKey`, …) and reads its state through `useSession()`. It sees to it that:
+
+- **Detection** runs after every change of text, Egna ord or marked words: at once after a paste or a document, otherwise after 300 ms of quiet. Rules first, then the model. What was found in an older text is dropped.
+- **Skrubba** masks the text, Egna ord and marked words as they are when the model is done, not as they were when the button was pressed. A changed text gives no result; a changed word list masks again.
+- **Starting over** (Ny text, a document, a key file, Rensa allt) always resets the numbering in the engine and the key together.
+- **Avskrubba's result** is done again when Skrubba changes the key.
+
+Asking the user, focus, the clipboard, files and toast texts stay in the UI.
 
 ## Masker interface
 

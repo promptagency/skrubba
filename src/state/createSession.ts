@@ -1,7 +1,7 @@
 // The session: the one module that holds the text, entities, word list and key
 // and drives the engine. No React and no storage; memory only (see CLAUDE.md).
-import { type Entity, type InitOptions, type Key, type Masker, type MaskInput, parseWordList } from "../engine/index.ts";
-import { initialSession, panelEntities, type SessionAction, sessionReducer, type SessionState } from "./session.ts";
+import { type Entity, type InitOptions, type Key, type Masker, type MaskInput, parseWordList, type RestoreResult } from "../engine/index.ts";
+import { currentKey, initialSession, panelEntities, type SessionAction, sessionReducer, type SessionState } from "./session.ts";
 
 export interface SessionView extends SessionState {
   /** How far the model has read `text`, or null when it is not reading. */
@@ -102,7 +102,16 @@ export function createSession(masker: Masker) {
     const { masked, key } = masker.applyMask(text, panelEntities(view), input.wordList);
     // The key is recorded now, not on copy: the result can be copied by hand too.
     dispatch({ type: "scrubbed", masked, entries: key.entries, at: key.createdAt });
+    // The key may have new entries or new values ("anna" is now "Anna").
+    if (view.restore) restore();
     return masked;
+  }
+
+  function restore(): RestoreResult | null {
+    if (!view.answer) return null;
+    const result = masker.restore(view.answer, currentKey(view), new Set(view.restore?.accepted));
+    dispatch({ type: "restored", result });
+    return result;
   }
 
   // The numbering in the engine and the key here must always start over
@@ -114,8 +123,6 @@ export function createSession(masker: Masker) {
   }
 
   return {
-    masker,
-    dispatch,
     getState: () => view,
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
@@ -178,9 +185,39 @@ export function createSession(masker: Masker) {
     loadKey(key: Key): void {
       startOver(() => masker.loadKey(key), { type: "loadKey", key });
     },
+    /** The kodnyckel is saved as a file. */
+    keyDownloaded(): void {
+      dispatch({ type: "keyDownloaded" });
+    },
     /** Rensa allt. */
     clearAll(): void {
       startOver(() => masker.reset(), { type: "clearAll" });
+    },
+
+    setAnswer(text: string): void {
+      dispatch({ type: "setAnswer", text });
+    },
+    /** Ny text in Avskrubba. The kodnyckel stays. */
+    newAnswer(): void {
+      dispatch({ type: "newText", mode: "restore" });
+    },
+    /** The text turned out to be an AI answer: move it over to Avskrubba. */
+    moveToRestore(): void {
+      dispatch({ type: "moveToRestore" });
+    },
+    /**
+     * Avskrubba: always from the answer as pasted, with the suggestions accepted
+     * so far. Null without an answer. Done again by itself when the key changes.
+     */
+    restore,
+    /** Ja or Nej to a suggestion under Avskrubba's result. */
+    answerSuggestion(found: string, accept: boolean): void {
+      dispatch({ type: "suggestion", found, accept });
+      if (accept) restore();
+    },
+
+    toast(message: string | null): void {
+      dispatch({ type: "toast", message });
     },
   };
 }

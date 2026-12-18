@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import logoDark from "../../design/logo/skrubba-logotyp-negativ.svg";
 import logoLight from "../../design/logo/skrubba-logotyp-positiv.svg";
-import { type EntityType, keyFileName, parseKey, parseWordList, type RestoreResult, wholePlaceholder } from "../engine/index.ts";
+import { type EntityType, keyFileName, parseKey, parseWordList, wholePlaceholder } from "../engine/index.ts";
 import { currentKey, freshEntities, panelEntities } from "../state/session.ts";
 import { useSession } from "../state/SessionContext.tsx";
 import { copyText } from "./clipboard.ts";
@@ -39,7 +39,6 @@ const FLASH_MS = 1200;
 
 export function App() {
   const { state, session } = useSession();
-  const { dispatch, masker } = session;
   const { scan, scrubbing } = state;
   const [flash, setFlash] = useState<string | null>(null);
   const [keyOpen, setKeyOpen] = useState(false);
@@ -65,7 +64,7 @@ export function App() {
     } else if (announcing.current) {
       announcing.current = false;
       // Ended, or the text moved on: only a finished reading has a count to say.
-      setAnnounce(scan === null ? countLabel(panelEntities(latest.current).length) : "");
+      setAnnounce(scan === null ? countLabel(panelEntities(session.getState()).length) : "");
     }
   }, [showScan]);
   useEffect(() => {
@@ -91,8 +90,6 @@ export function App() {
   const answerPane = useRef<TextPaneHandle>(null);
   const copyButton = useRef<HTMLButtonElement>(null);
   const focusCopy = useRef(false);
-  const latest = useRef(state);
-  latest.current = state;
 
   const wordList = parseWordList(state.wordListRaw);
 
@@ -116,31 +113,11 @@ export function App() {
   const scrub = useCallback(
     () =>
       session.scrub().catch(() => {
-        dispatch({ type: "toast", message: t("toast.modelFailed") });
+        session.toast(t("toast.modelFailed"));
         return null;
       }),
-    [session, dispatch],
+    [session],
   );
-
-  // Avskrubba always starts from the answer as pasted, with the suggestions
-  // accepted so far.
-  const restore = useCallback(
-    (accept?: string): RestoreResult | null => {
-      const s = latest.current;
-      if (!s.answer) return null;
-      const accepted = new Set([...(s.restore?.accepted ?? []), ...(accept ? [accept] : [])]);
-      const result = masker.restore(s.answer, currentKey(s), accepted);
-      dispatch({ type: "restored", result });
-      return result;
-    },
-    [masker, dispatch],
-  );
-
-  // A restore made with an older key is redone when the key grows.
-  const keySize = state.keyEntries.length;
-  useEffect(() => {
-    if (latest.current.restore) restore();
-  }, [keySize, restore]);
 
   /** The button between the panes. Focus moves on to Kopiera once there is a result. */
   const run = useCallback(async () => {
@@ -148,20 +125,20 @@ export function App() {
     if (mode === "scrub" && session.getState().scrubbing) return;
     // Set before running: a reused model run can render the result before scrub() returns.
     focusCopy.current = true;
-    const done = mode === "scrub" ? await scrub() : restore();
+    const done = mode === "scrub" ? await scrub() : session.restore();
     if (!done) focusCopy.current = false;
-  }, [mode, session, scrub, restore]);
+  }, [mode, session, scrub]);
 
   // The result is already in the right pane when copying fails, so the toast
   // says how to copy it by hand.
   const copyResult = useCallback(async () => {
-    const s = latest.current;
+    const s = session.getState();
     const copy = async (text: string, done: string) => {
       const ok = await copyText(text).then(
         () => true,
         () => false,
       );
-      dispatch({ type: "toast", message: ok ? done : t("toast.copyFailed") });
+      session.toast(ok ? done : t("toast.copyFailed"));
     };
     if (mode === "scrub") {
       const started = Date.now();
@@ -172,18 +149,18 @@ export function App() {
       // over to Kopiera: one more press copies.
       if (Date.now() - started > COPY_WAIT_MS) {
         setTimeout(() => copyButton.current?.focus());
-        dispatch({ type: "toast", message: t("toast.pressCopy") });
+        session.toast(t("toast.pressCopy"));
         return;
       }
       // One per value, as the Uppgifter line counts: [FÖRNAMN_1] belongs to [NAMN_1].
       const n = new Set(placeholderMarks(masked).map((m) => wholePlaceholder(masked.slice(m.start, m.end)))).size;
       await copy(instruct ? `${t("copy.instruction")}\n\n${masked}` : masked, t("toast.copied", { n }));
     } else {
-      const result = s.restore?.result ?? restore();
+      const result = s.restore?.result ?? session.restore();
       if (!result) return;
       await copy(result.text, t("toast.copiedRestored", { n: result.restored.length }));
     }
-  }, [mode, scrub, restore, dispatch, instruct]);
+  }, [mode, session, scrub, instruct]);
 
   const hasResult = mode === "scrub" ? state.scrubbed !== null : state.restore !== null;
   useEffect(() => {
@@ -192,7 +169,7 @@ export function App() {
   }, [hasResult]);
 
   const downloadKey = useCallback(() => {
-    const s = latest.current;
+    const s = session.getState();
     if (s.keyEntries.length === 0) return;
     const blob = new Blob([JSON.stringify(currentKey(s), null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -201,12 +178,12 @@ export function App() {
     a.download = keyFileName(new Date());
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    dispatch({ type: "keyDownloaded" });
-  }, [dispatch]);
+    session.keyDownloaded();
+  }, [session]);
 
   // Egna ord as a text file, one per line: the only way a standing list survives the tab.
   const saveWords = useCallback(() => {
-    const terms = parseWordList(latest.current.wordListRaw);
+    const terms = parseWordList(session.getState().wordListRaw);
     if (terms.length === 0) return;
     const url = URL.createObjectURL(new Blob([`${terms.join("\n")}\n`], { type: "text/plain" }));
     const a = document.createElement("a");
@@ -214,27 +191,27 @@ export function App() {
     a.download = "skrubba-egna-ord.txt";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, []);
+  }, [session]);
 
   const loadWords = useCallback(
     async (file: File) => {
       const text = file.size > 1_000_000 ? "\0" : await file.text();
-      if (/[\0\uFFFD]/.test(text)) return dispatch({ type: "toast", message: t("words.loadFailed") });
-      const raw = latest.current.wordListRaw;
+      if (/[\0\uFFFD]/.test(text)) return session.toast(t("words.loadFailed"));
+      const raw = session.getState().wordListRaw;
       const have = new Set(parseWordList(raw).map((w) => w.toLowerCase()));
       const fresh = parseWordList(text).filter((w) => !have.has(w.toLowerCase()));
-      if (fresh.length === 0) return dispatch({ type: "toast", message: t("toast.wordsNone") });
+      if (fresh.length === 0) return session.toast(t("toast.wordsNone"));
       session.setWordList([...(raw.trim() ? [raw.replace(/\n+$/, "")] : []), ...fresh].join("\n"));
-      dispatch({ type: "toast", message: fresh.length === 1 ? t("toast.wordsLoaded.one") : t("toast.wordsLoaded", { n: fresh.length }) });
+      session.toast(fresh.length === 1 ? t("toast.wordsLoaded.one") : t("toast.wordsLoaded", { n: fresh.length }));
     },
-    [session, dispatch],
+    [session],
   );
 
   const uploadKey = useCallback(
     (raw: string): "loaded" | "invalid" | "cancelled" => {
       const key = parseKey(raw);
       if (!key) return "invalid";
-      const s = latest.current;
+      const s = session.getState();
       // The AI answer is kept, so it does not count as work that would be lost.
       const hasWork = s.text || s.keyEntries.length > 0;
       if (hasWork && !window.confirm(t("key.uploadConfirm"))) return "cancelled";
@@ -259,7 +236,7 @@ export function App() {
   function applyFileText(text: string) {
     if (fileJob?.target === "answer") {
       setFileJob(null);
-      dispatch({ type: "setAnswer", text });
+      session.setAnswer(text);
       setTimeout(() => answerPane.current?.focus());
       return;
     }
@@ -280,7 +257,7 @@ export function App() {
     setTimeout(() => setFlash((f) => (f === placeholder ? null : f)), FLASH_MS);
   }, []);
 
-  const closeToast = useCallback(() => dispatch({ type: "toast", message: null }), [dispatch]);
+  const closeToast = useCallback(() => session.toast(null), [session]);
 
   // Shortcuts act on the current mode.
   useEffect(() => {
@@ -292,7 +269,7 @@ export function App() {
       } else if (mod && e.key === "Enter") {
         e.preventDefault();
         void run();
-      } else if (e.key === "Escape" && latest.current.toast) {
+      } else if (e.key === "Escape" && session.getState().toast) {
         closeToast();
       }
     }
@@ -384,7 +361,7 @@ export function App() {
                 placeholder={t("restore.empty")}
                 value={state.answer}
                 marks={placeholderMarks(state.answer)}
-                onChange={(text) => dispatch({ type: "setAnswer", text })}
+                onChange={session.setAnswer}
               />
             </DropZone>
           ) : state.model.status === "loading" ? (
@@ -439,7 +416,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => {
-                  dispatch({ type: "moveToRestore" });
+                  session.moveToRestore();
                   setMode("restore");
                   setTimeout(() => answerPane.current?.focus());
                 }}
@@ -490,7 +467,7 @@ export function App() {
                 if (mode === "scrub") {
                   if (state.keyEntries.length > 0 && !window.confirm(t("action.newTextConfirm"))) return;
                   session.newText();
-                } else dispatch({ type: "newText", mode });
+                } else session.newAnswer();
                 setTimeout(() => (mode === "scrub" ? editor.current : answerPane.current)?.focus());
               }}
             >
@@ -521,10 +498,7 @@ export function App() {
           {mode === "restore" && (
             <RestoreNotes
               restore={state.restore}
-              onAnswer={(found, accept) => {
-                dispatch({ type: "suggestion", found, accept });
-                if (accept) restore(found);
-              }}
+              onAnswer={session.answerSuggestion}
             />
           )}
           {(hasResult || state.keyEntries.length > 0) && (

@@ -12,8 +12,8 @@ const key: Key = {
 };
 
 /** The real engine without a model: numbering is what these tests are about. */
-function rulesMasker(): Masker {
-  return new MaskeraMasker({ init: () => Promise.resolve(), detect: () => Promise.resolve([] as Span[]) });
+function rulesMasker(init = () => Promise.resolve()): Masker {
+  return new MaskeraMasker({ init, detect: () => Promise.resolve([] as Span[]) });
 }
 
 const entity = (value: string, source: Entity["source"]): Entity => ({
@@ -323,5 +323,81 @@ describe("Skrubba", () => {
     const done = session.scrub();
     await finish();
     expect(await done).toBe("[NAMN_modell]");
+  });
+});
+
+describe("Avskrubba", () => {
+  const typed = (session: ReturnType<typeof createSession>, text: string, raw: string) => {
+    session.setText(text);
+    session.setWordList(raw);
+  };
+  /** The real engine with the rules alone, so a restore writes back real values. */
+  async function rulesSession() {
+    const session = createSession(rulesMasker(() => Promise.reject(new Error("offline"))));
+    await session.loadModel(Promise.resolve({ browserCache: true }));
+    return session;
+  }
+  const result = (session: ReturnType<typeof createSession>) => session.getState().restore?.result.text;
+
+  it("does nothing without an answer", async () => {
+    const session = await rulesSession();
+    expect(session.restore()).toBeNull();
+    expect(session.getState().restore).toBeNull();
+  });
+
+  it("is done again when the key gets the value it lacked", async () => {
+    const session = await rulesSession();
+    session.setAnswer("Hej [ORD_1]");
+    session.restore();
+    expect(result(session)).toBe("Hej [ORD_1]");
+    typed(session, "Vi bygger Havsvind", "Havsvind");
+    await session.scrub();
+    expect(result(session)).toBe("Hej Havsvind");
+  });
+
+  it("is done again when a value in the key changes but the number of entries does not", async () => {
+    const session = await rulesSession();
+    typed(session, "vi bygger havsvind", "havsvind");
+    await session.scrub();
+    session.setAnswer("Hej [ORD_1]");
+    session.restore();
+    expect(result(session)).toBe("Hej havsvind");
+    typed(session, "vi bygger Havsvind", "Havsvind");
+    await session.scrub();
+    expect(session.getState().keyEntries).toHaveLength(1);
+    expect(result(session)).toBe("Hej Havsvind");
+  });
+
+  it("is not started by Skrubba when Avskrubba has not been pressed", async () => {
+    const session = await rulesSession();
+    session.setAnswer("Hej [ORD_1]");
+    typed(session, "Vi bygger Havsvind", "Havsvind");
+    await session.scrub();
+    expect(session.getState().restore).toBeNull();
+  });
+
+  it("writes in the suggestions the user accepts, one after the other, and leaves the rest", async () => {
+    const session = await rulesSession();
+    typed(session, "Havsvind och Nordljus", "Havsvind\nNordljus");
+    await session.scrub();
+    session.setAnswer("ORD-1, ORD-2, ORD 2");
+    session.restore();
+    expect(result(session)).toBe("ORD-1, ORD-2, ORD 2");
+    session.answerSuggestion("ORD-1", true);
+    session.answerSuggestion("ORD 2", false);
+    session.answerSuggestion("ORD-2", true);
+    expect(result(session)).toBe("Havsvind, Nordljus, ORD 2");
+    expect(session.getState().restore?.rejected).toEqual(["ORD 2"]);
+  });
+
+  it("keeps the kodnyckel for a new answer", async () => {
+    const session = await rulesSession();
+    typed(session, "Vi bygger Havsvind", "Havsvind");
+    await session.scrub();
+    session.setAnswer("Hej [ORD_1]");
+    session.restore();
+    session.newAnswer();
+    expect(session.getState()).toMatchObject({ answer: "", restore: null });
+    expect(session.getState().keyEntries).toHaveLength(1);
   });
 });
