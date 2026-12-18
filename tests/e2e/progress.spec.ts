@@ -36,6 +36,18 @@ test("Skrubba during the run shows its progress and then the result", async ({ p
   await expect(scrubbedBox(page)).not.toHaveValue(/Anna Berg/);
 });
 
+test("a word added to Egna ord while Skrubba waits is masked in the result", async ({ page }) => {
+  await openReady(page);
+  await editor(page).fill(longText());
+  await expect(scanLine(page)).toBeVisible({ timeout: 10_000 });
+  await runButton(page).click();
+  await expect(runButton(page)).toHaveText(/^Skrubbar … \d+ %/);
+  await page.locator(".words summary").click();
+  await page.locator(".words textarea").fill("mötet");
+  await expect(scrubbedBox(page)).not.toHaveValue("", { timeout: 120_000 });
+  await expect(scrubbedBox(page)).not.toHaveValue(/mötet/);
+});
+
 // The live region next to the line: what screen readers hear about the reading.
 const announcement = (page: Page) => page.locator("p.sr-only[role=status]:not(.model-status)");
 

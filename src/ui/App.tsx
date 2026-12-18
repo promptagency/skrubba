@@ -182,7 +182,12 @@ export function App() {
         endScan(s.text);
       }
     } else entities = masker.maskRules(s.text, input);
-    if (latest.current.text !== s.text) return null; // edited while the model ran
+    const now = latest.current;
+    if (now.text !== s.text) return null; // edited while the model ran
+    // Egna ord or a marked word changed while the model ran: mask again with
+    // them, or the result would leak a word the user just asked to hide. The
+    // model's reading of this text is reused, so this is quick.
+    if (now.wordListRaw !== s.wordListRaw || now.manual !== s.manual) return scrub();
     dispatch({ type: "setEntities", text: s.text, entities });
     const withKept = entities.map((e) => ({ ...e, active: !latest.current.kept.has(e.placeholder) }));
     const { masked, key } = masker.applyMask(s.text, withKept, input.wordList);

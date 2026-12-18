@@ -4,6 +4,10 @@ Notable changes to Skrubba. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Fixed
+
+- **A word added while Skrubba waits is masked.** A word added to Egna ord or marked in the text while Skrubba waited for the model could be left in clear text in the result. Skrubba now masks again with the new words before it shows the result.
+
 ## [1.9.6] - 2026-12-06
 
 ### Changed
