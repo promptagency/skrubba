@@ -7,6 +7,7 @@ Notable changes to Skrubba. The format follows [Keep a Changelog](https://keepac
 ### Fixed
 
 - **A word added while Skrubba waits is masked.** A word added to Egna ord or marked in the text while Skrubba waited for the model could be left in clear text in the result. Skrubba now masks again with the new words before it shows the result.
+- **A document with the same text as the one in Din text shows its items.** Reading in a document whose text was already in Din text left the highlights and the list of items empty until the text was edited.
 
 ## [1.9.6] - 2026-12-06
 

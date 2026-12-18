@@ -39,7 +39,8 @@ const COPY_WAIT_MS = 3000;
 const FLASH_MS = 1200;
 
 export function App() {
-  const { state, dispatch, masker } = useSession();
+  const { state, session } = useSession();
+  const { dispatch, masker } = session;
   const [flash, setFlash] = useState<string | null>(null);
   const [keyOpen, setKeyOpen] = useState(false);
   const [faqOpen, setFaqOpen] = useState(false);
@@ -147,7 +148,7 @@ export function App() {
       }
     }, delay);
     return () => clearTimeout(timer);
-  }, [masker, dispatch, state.text, state.wordListRaw, state.manual, modelStatus, trackScan, endScan]);
+  }, [masker, dispatch, state.text, state.wordListRaw, state.manual, state.round, modelStatus, trackScan, endScan]);
 
   // Warn before the tab closes with a key that only exists here.
   useEffect(() => {
@@ -312,11 +313,10 @@ export function App() {
       // The AI answer is kept, so it does not count as work that would be lost.
       const hasWork = s.text || s.keyEntries.length > 0;
       if (hasWork && !window.confirm(t("key.uploadConfirm"))) return "cancelled";
-      masker.loadKey(key);
-      dispatch({ type: "loadKey", key });
+      session.loadKey(key);
       return "loaded";
     },
-    [masker, dispatch],
+    [session],
   );
 
   /** Opens the file window for the first of the files, for the left pane of the mode. */
@@ -340,18 +340,15 @@ export function App() {
     }
     if (state.keyEntries.length > 0 && !window.confirm(t("action.newTextConfirm"))) return;
     setFileJob(null);
-    masker.reset();
-    dispatch({ type: "newText", mode: "scrub" });
     pasted.current = true;
-    dispatch({ type: "setText", text });
+    session.newText(text);
     setTimeout(() => editor.current?.focus());
   }
 
   const clearAll = useCallback(() => {
     if (!window.confirm(t("key.clearConfirm"))) return;
-    masker.reset();
-    dispatch({ type: "clearAll" });
-  }, [masker, dispatch]);
+    session.clearAll();
+  }, [session]);
 
   const reveal = useCallback((placeholder: string) => {
     editor.current?.reveal(placeholder);
@@ -573,9 +570,8 @@ export function App() {
               onClick={() => {
                 if (mode === "scrub") {
                   if (state.keyEntries.length > 0 && !window.confirm(t("action.newTextConfirm"))) return;
-                  masker.reset();
-                }
-                dispatch({ type: "newText", mode });
+                  session.newText();
+                } else dispatch({ type: "newText", mode });
                 setTimeout(() => (mode === "scrub" ? editor.current : answerPane.current)?.focus());
               }}
             >

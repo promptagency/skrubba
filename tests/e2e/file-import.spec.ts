@@ -91,6 +91,17 @@ test("a dropped text file opens the window, and Använd texten puts it in Din te
   await expect(rows(page).filter({ hasText: "Anna Berg" })).toContainText("Namn");
 });
 
+test("a document with the same text as Din text still shows its items", async ({ page }) => {
+  await openReady(page);
+  await editor(page).fill(SAMPLE_TEXT);
+  await expect(rows(page).filter({ hasText: "Anna Berg" })).toContainText("Namn");
+  await dropFile(page, editor(page), "avtal.txt", "text/plain", SAMPLE_TEXT);
+  await fileWindow(page).getByRole("button", { name: "Använd texten" }).click();
+  await expect(fileWindow(page)).toBeHidden();
+  await expect(editor(page)).toHaveValue(SAMPLE_TEXT);
+  await expect(rows(page).filter({ hasText: "Anna Berg" })).toContainText("Namn");
+});
+
 test("Välj fil opens the same window", async ({ page }) => {
   await openReady(page);
   const chooser = page.waitForEvent("filechooser");

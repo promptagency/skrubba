@@ -1,25 +1,17 @@
-// The session lives here, in memory only: text, entities, word list and key.
-// Nothing is written to storage, cookies or the URL (see CLAUDE.md).
-import { createContext, type Dispatch, type ReactNode, useContext, useReducer, useState } from "react";
-import { createBrowserMasker, type Masker } from "../engine/index.ts";
-import { initialSession, type SessionAction, type SessionState, sessionReducer } from "./session.ts";
-
-interface Session {
-  state: SessionState;
-  dispatch: Dispatch<SessionAction>;
-  masker: Masker;
-}
+// Hands the one session to React (see createSession.ts).
+import { createContext, type ReactNode, useContext, useState, useSyncExternalStore } from "react";
+import { createBrowserMasker } from "../engine/index.ts";
+import { createSession, type Session, type SessionView } from "./createSession.ts";
 
 const SessionContext = createContext<Session | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [masker] = useState<Masker>(() => createBrowserMasker());
-  const [state, dispatch] = useReducer(sessionReducer, initialSession);
-  return <SessionContext value={{ state, dispatch, masker }}>{children}</SessionContext>;
+  const [session] = useState(() => createSession(createBrowserMasker()));
+  return <SessionContext value={session}>{children}</SessionContext>;
 }
 
-export function useSession(): Session {
+export function useSession(): { session: Session; state: SessionView } {
   const session = useContext(SessionContext);
   if (!session) throw new Error("useSession outside SessionProvider");
-  return session;
+  return { session, state: useSyncExternalStore(session.subscribe, session.getState) };
 }
