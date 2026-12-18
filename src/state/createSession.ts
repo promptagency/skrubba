@@ -1,11 +1,13 @@
 // The session: the one module that holds the text, entities, word list and key
 // and drives the engine. No React and no storage; memory only (see CLAUDE.md).
-import { type InitOptions, type Key, type Masker, type MaskInput, parseWordList } from "../engine/index.ts";
-import { initialSession, type SessionAction, sessionReducer, type SessionState } from "./session.ts";
+import { type Entity, type InitOptions, type Key, type Masker, type MaskInput, parseWordList } from "../engine/index.ts";
+import { initialSession, panelEntities, type SessionAction, sessionReducer, type SessionState } from "./session.ts";
 
 export interface SessionView extends SessionState {
   /** How far the model has read `text`, or null when it is not reading. */
   scan: { text: string; pct: number } | null;
+  /** True while Skrubba waits for the model. */
+  scrubbing: boolean;
 }
 
 /** Quiet time after typing before the text is read. A paste is read at once. */
@@ -16,7 +18,7 @@ export type Session = ReturnType<typeof createSession>;
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
 export function createSession(masker: Masker) {
-  let view: SessionView = { ...initialSession, scan: null };
+  let view: SessionView = { ...initialSession, scan: null, scrubbing: false };
   let detectTimer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
 
@@ -73,6 +75,36 @@ export function createSession(masker: Masker) {
     endScan(text);
   }
 
+  async function scrub(): Promise<string | null> {
+    const { text, wordListRaw, manual, model } = view;
+    if (model.status === "loading" || !text) return null;
+    const input = maskInput();
+    let entities: Entity[];
+    if (model.status === "ready") {
+      set({ scrubbing: true });
+      try {
+        entities = await masker.mask(text, input, { onProgress: trackScan(text) });
+      } catch (e) {
+        if (isAbort(e)) return null;
+        endScan(text);
+        throw e;
+      } finally {
+        set({ scrubbing: false });
+      }
+      endScan(text);
+    } else entities = masker.maskRules(text, input);
+    if (view.text !== text) return null; // edited while the model ran
+    // Egna ord or a marked word changed while the model ran: mask again with
+    // them, or the result would leak a word the user just asked to hide. The
+    // model's reading of this text is reused, so this is quick.
+    if (view.wordListRaw !== wordListRaw || view.manual !== manual) return scrub();
+    dispatch({ type: "setEntities", text, entities });
+    const { masked, key } = masker.applyMask(text, panelEntities(view), input.wordList);
+    // The key is recorded now, not on copy: the result can be copied by hand too.
+    dispatch({ type: "scrubbed", masked, entries: key.entries, at: key.createdAt });
+    return masked;
+  }
+
   // The numbering in the engine and the key here must always start over
   // together: an old number next to a new key would restore the wrong value.
   function startOver(resetNumbering: () => void, action: SessionAction): void {
@@ -84,8 +116,6 @@ export function createSession(masker: Masker) {
   return {
     masker,
     dispatch,
-    trackScan,
-    endScan,
     getState: () => view,
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
@@ -111,6 +141,33 @@ export function createSession(masker: Masker) {
     loadExample(text: string, wordList: string[]): void {
       dispatch({ type: "loadExample", text, wordList }, 0);
     },
+
+    setWordList(raw: string): void {
+      dispatch({ type: "setWordList", raw });
+    },
+    /** Mask a word the user marked in the text. */
+    addManual(term: string): void {
+      dispatch({ type: "addManual", term });
+    },
+    toggleKeep(placeholder: string): void {
+      dispatch({ type: "toggleKeep", placeholder });
+    },
+    keep(placeholder: string): void {
+      dispatch({ type: "keep", placeholder });
+    },
+    keepAll(): void {
+      dispatch({ type: "keepAll" });
+    },
+    scrubAll(): void {
+      dispatch({ type: "scrubAll" });
+    },
+
+    /**
+     * Skrubba: mask the text as it is now (the highlights may be 300 ms old) and
+     * record the key. Resolves to the masked text, or null when there is nothing
+     * to mask yet or the text changed meanwhile. Rejects when the model failed.
+     */
+    scrub,
 
     /** A new case with a new kodnyckel, empty or with the text of a document. The user's own Egna ord stay. */
     newText(text = ""): void {

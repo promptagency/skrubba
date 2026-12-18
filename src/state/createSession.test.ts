@@ -53,7 +53,10 @@ function handMasker() {
       opts?.onProgress?.(0, 100);
       return new Promise((resolve, reject) => run!.calls.push({ input, resolve, reject, progress: opts?.onProgress }));
     },
-    applyMask: () => ({ masked: "", key }),
+    applyMask(_text, entities) {
+      const entries = entities.filter((e) => e.active).map(({ placeholder, value, type }) => ({ placeholder, value, type }));
+      return { masked: entries.map((e) => e.placeholder).join(" "), key: { ...key, entries } };
+    },
     loadKey: stop,
     reset: stop,
     restore: (text) => ({ text, restored: [], suggestions: [], unknown: [] }),
@@ -159,8 +162,8 @@ describe("detection", () => {
     session.setText("Anna", true);
     await vi.advanceTimersByTimeAsync(0);
     await finish();
-    session.dispatch({ type: "setWordList", raw: "Havsvind" });
-    session.dispatch({ type: "addManual", term: "Nordljus" });
+    session.setWordList("Havsvind");
+    session.addManual("Nordljus");
     await vi.advanceTimersByTimeAsync(300);
     expect(found()).toEqual(["regel", "Nordljus", "Havsvind"]);
     await finish();
@@ -228,5 +231,97 @@ describe("detection", () => {
     await vi.advanceTimersByTimeAsync(0);
     await settleStopped();
     expect(session.getState().scan).toEqual({ text: "Anna", pct: 0 });
+  });
+});
+
+describe("Skrubba", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("masks the text as it is now and records the key", async () => {
+    const { session, finish } = await readySession();
+    session.setText("Anna");
+    const done = session.scrub(); // before the 300 ms are up
+    expect(session.getState().scrubbing).toBe(true);
+    await finish();
+    expect(await done).toBe("[NAMN_modell]");
+    expect(session.getState()).toMatchObject({ scrubbing: false, scan: null, scrubbed: "[NAMN_modell]", keyDownloaded: false });
+    expect(session.getState().keyEntries.map((e) => e.value)).toEqual(["modell"]);
+  });
+
+  it("has nothing to mask without text or before the model has loaded", async () => {
+    const { session } = await readySession();
+    expect(await session.scrub()).toBeNull();
+    const loading = createSession(handMasker().masker);
+    loading.setText("Anna");
+    expect(await loading.scrub()).toBeNull();
+    expect(loading.getState().scrubbed).toBeNull();
+  });
+
+  it("masks with the rules when the model could not be loaded", async () => {
+    const { masker, read } = handMasker();
+    const session = createSession({ ...masker, init: () => Promise.reject(new Error("offline")) });
+    await session.loadModel(Promise.resolve({ browserCache: true }));
+    session.setText("Anna");
+    expect(await session.scrub()).toBe("[NAMN_regel]");
+    expect(read).toEqual([]);
+  });
+
+  for (const [name, add] of [
+    ["added to Egna ord", (s) => s.setWordList("Havsvind")],
+    ["marked in the text", (s) => s.addManual("Havsvind")],
+  ] as Array<[string, (s: ReturnType<typeof createSession>) => void]>) {
+    it(`masks a word ${name} while it waits`, async () => {
+      const { session, finish } = await readySession();
+      session.setText("Anna på Havsvind");
+      const done = session.scrub();
+      add(session);
+      await finish();
+      expect(session.getState()).toMatchObject({ scrubbed: null, scrubbing: true });
+      await finish();
+      expect(await done).toBe("[NAMN_modell] [NAMN_Havsvind]");
+    });
+  }
+
+  it("leaves what the user keeps, also when they say so while it waits", async () => {
+    const { session, finish } = await readySession();
+    session.setText("Anna");
+    const done = session.scrub();
+    session.toggleKeep("[NAMN_modell]");
+    await finish();
+    expect(await done).toBe("");
+    expect(session.getState().keyEntries).toEqual([]);
+  });
+
+  it("gives no result when the text changed while it waited", async () => {
+    const { session, finish } = await readySession();
+    session.setText("Anna");
+    const done = session.scrub();
+    session.setText("Anna B");
+    await finish();
+    expect(await done).toBeNull();
+    expect(session.getState()).toMatchObject({ scrubbed: null, keyEntries: [], scrubbing: false });
+  });
+
+  it("gives no result when the session started over with the same text", async () => {
+    const { session, settleStopped } = await readySession();
+    session.setText("Anna");
+    const done = session.scrub();
+    session.newText("Anna");
+    await settleStopped();
+    expect(await done).toBeNull();
+    expect(session.getState()).toMatchObject({ scrubbed: null, keyEntries: [], scrubbing: false });
+  });
+
+  it("rejects when the model fails, and can be run again", async () => {
+    const { session, fail, finish } = await readySession();
+    session.setText("Anna");
+    const failed = expect(session.scrub()).rejects.toThrow("model failed");
+    await fail();
+    await failed;
+    expect(session.getState()).toMatchObject({ scrubbed: null, scrubbing: false, scan: null });
+    const done = session.scrub();
+    await finish();
+    expect(await done).toBe("[NAMN_modell]");
   });
 });

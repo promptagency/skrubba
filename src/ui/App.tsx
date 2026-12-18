@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import logoDark from "../../design/logo/skrubba-logotyp-negativ.svg";
 import logoLight from "../../design/logo/skrubba-logotyp-positiv.svg";
-import { type Entity, type EntityType, keyFileName, type MaskInput, parseKey, parseWordList, type RestoreResult, wholePlaceholder } from "../engine/index.ts";
+import { type EntityType, keyFileName, parseKey, parseWordList, type RestoreResult, wholePlaceholder } from "../engine/index.ts";
 import { currentKey, freshEntities, panelEntities } from "../state/session.ts";
 import { useSession } from "../state/SessionContext.tsx";
 import { copyText } from "./clipboard.ts";
@@ -40,7 +40,7 @@ const FLASH_MS = 1200;
 export function App() {
   const { state, session } = useSession();
   const { dispatch, masker } = session;
-  const { scan } = state;
+  const { scan, scrubbing } = state;
   const [flash, setFlash] = useState<string | null>(null);
   const [keyOpen, setKeyOpen] = useState(false);
   const [faqOpen, setFaqOpen] = useState(false);
@@ -51,9 +51,6 @@ export function App() {
   // Kopiera puts a line asking the AI to keep the placeholders before the text.
   const [instruct, setInstruct] = useState(true);
 
-  // Whether Skrubba is waiting for the model.
-  const [scrubbing, setScrubbing] = useState(false);
-  const scrubbingNow = useRef(false);
   const showScan = useShownAfter(scan !== null && scan.text === state.text, SHOW_AFTER_MS);
 
   // What screen readers hear about a shown reading: its start, then the item
@@ -115,41 +112,15 @@ export function App() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [state.keyDownloaded]);
 
-  // Skrubba masks the current text afresh (highlights may be 300 ms old),
-  // records the key and shows the result on the right.
-  const scrub = useCallback(async (): Promise<string | null> => {
-    const s = latest.current;
-    if (s.model.status === "loading" || !s.text) return null;
-    const input: MaskInput = { wordList: parseWordList(s.wordListRaw), manual: s.manual };
-    let entities: Entity[];
-    if (s.model.status === "ready") {
-      setScrubbing(true);
-      scrubbingNow.current = true;
-      try {
-        entities = await masker.mask(s.text, input, { onProgress: session.trackScan(s.text) });
-      } catch (e) {
-        // A run stopped by a newer text is nothing to tell; a model that failed or hung is.
-        if (!(e instanceof DOMException && e.name === "AbortError")) dispatch({ type: "toast", message: t("toast.modelFailed") });
+  /** Skrubba. Null when there is no result; a model that failed or hung is told in a toast. */
+  const scrub = useCallback(
+    () =>
+      session.scrub().catch(() => {
+        dispatch({ type: "toast", message: t("toast.modelFailed") });
         return null;
-      } finally {
-        setScrubbing(false);
-        scrubbingNow.current = false;
-        session.endScan(s.text);
-      }
-    } else entities = masker.maskRules(s.text, input);
-    const now = latest.current;
-    if (now.text !== s.text) return null; // edited while the model ran
-    // Egna ord or a marked word changed while the model ran: mask again with
-    // them, or the result would leak a word the user just asked to hide. The
-    // model's reading of this text is reused, so this is quick.
-    if (now.wordListRaw !== s.wordListRaw || now.manual !== s.manual) return scrub();
-    dispatch({ type: "setEntities", text: s.text, entities });
-    const withKept = entities.map((e) => ({ ...e, active: !latest.current.kept.has(e.placeholder) }));
-    const { masked, key } = masker.applyMask(s.text, withKept, input.wordList);
-    // The key is recorded now, not on copy: the result can be copied by hand too.
-    dispatch({ type: "scrubbed", masked, entries: key.entries, at: key.createdAt });
-    return masked;
-  }, [session, masker, dispatch]);
+      }),
+    [session, dispatch],
+  );
 
   // Avskrubba always starts from the answer as pasted, with the suggestions
   // accepted so far.
@@ -174,12 +145,12 @@ export function App() {
   /** The button between the panes. Focus moves on to Kopiera once there is a result. */
   const run = useCallback(async () => {
     // A second press while Skrubba waits for the model does nothing.
-    if (mode === "scrub" && scrubbingNow.current) return;
+    if (mode === "scrub" && session.getState().scrubbing) return;
     // Set before running: a reused model run can render the result before scrub() returns.
     focusCopy.current = true;
     const done = mode === "scrub" ? await scrub() : restore();
     if (!done) focusCopy.current = false;
-  }, [mode, scrub, restore]);
+  }, [mode, session, scrub, restore]);
 
   // The result is already in the right pane when copying fails, so the toast
   // says how to copy it by hand.
@@ -253,10 +224,10 @@ export function App() {
       const have = new Set(parseWordList(raw).map((w) => w.toLowerCase()));
       const fresh = parseWordList(text).filter((w) => !have.has(w.toLowerCase()));
       if (fresh.length === 0) return dispatch({ type: "toast", message: t("toast.wordsNone") });
-      dispatch({ type: "setWordList", raw: [...(raw.trim() ? [raw.replace(/\n+$/, "")] : []), ...fresh].join("\n") });
+      session.setWordList([...(raw.trim() ? [raw.replace(/\n+$/, "")] : []), ...fresh].join("\n"));
       dispatch({ type: "toast", message: fresh.length === 1 ? t("toast.wordsLoaded.one") : t("toast.wordsLoaded", { n: fresh.length }) });
     },
-    [dispatch],
+    [session, dispatch],
   );
 
   const uploadKey = useCallback(
@@ -427,8 +398,8 @@ export function App() {
                 flash={flash}
                 onChange={session.setText}
                 onPasteJoined={setPasteUndo}
-                onScrubSelection={(term) => dispatch({ type: "addManual", term })}
-                onToggleKeep={(placeholder) => dispatch({ type: "toggleKeep", placeholder })}
+                onScrubSelection={session.addManual}
+                onToggleKeep={session.toggleKeep}
               />
             </DropZone>
           )}
@@ -491,7 +462,7 @@ export function App() {
               <WordList
                 raw={state.wordListRaw}
                 count={wordList.length}
-                onChange={(raw) => dispatch({ type: "setWordList", raw })}
+                onChange={session.setWordList}
                 onSave={saveWords}
                 onLoad={(file) => void loadWords(file)}
               />
@@ -630,12 +601,12 @@ export function App() {
             setItemsOpen(false);
             setTimeout(() => reveal(placeholder));
           }}
-          onToggleKeep={(placeholder) => dispatch({ type: "toggleKeep", placeholder })}
-          onKeep={(placeholder) => dispatch({ type: "keep", placeholder })}
-          onScrubAll={() => dispatch({ type: "scrubAll" })}
-          onKeepAll={() => dispatch({ type: "keepAll" })}
+          onToggleKeep={session.toggleKeep}
+          onKeep={session.keep}
+          onScrubAll={session.scrubAll}
+          onKeepAll={session.keepAll}
           missed={missed}
-          onScrubWord={(term) => dispatch({ type: "addManual", term })}
+          onScrubWord={session.addManual}
         />
       </Modal>
       {/* The kodnyckel, opened from the link beside Kopiera. */}
