@@ -27,6 +27,14 @@ describe("key in the session", () => {
     expect(s.keyDownloaded).toBe(true);
   });
 
+  it("is no longer downloaded when a value changes", () => {
+    let s = reduce(initialSession, { type: "scrubbed", masked: "x", entries: [{ ...anna, value: "anna" }], at: now });
+    s = reduce(s, { type: "keyDownloaded" });
+    s = reduce(s, { type: "scrubbed", masked: "x", entries: [anna], at: now });
+    expect(s.keyEntries).toEqual([anna]);
+    expect(s.keyDownloaded).toBe(false);
+  });
+
   it("builds a downloadable key with the word list", () => {
     let s = reduce(initialSession, { type: "setWordList", raw: "Havsvind\n\nNordljus" });
     s = reduce(s, { type: "scrubbed", masked: "x", entries: [anna], at: now });

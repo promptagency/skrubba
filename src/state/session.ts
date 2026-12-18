@@ -22,7 +22,7 @@ export interface SessionState {
   /** Placeholder → value for everything scrubbed so far, or loaded from a key file. */
   keyEntries: KeyEntry[];
   keyCreatedAt: string | null;
-  /** False once the key has entries the user has not downloaded. */
+  /** False once the key has entries or values the user has not downloaded. */
   keyDownloaded: boolean;
   /** Avskrubba: the AI's answer as pasted. */
   answer: string;
@@ -130,13 +130,14 @@ function reduce(state: SessionState, action: SessionAction): SessionState {
       return { ...state, toast: action.message };
     case "scrubbed": {
       const keyEntries = mergeEntries(state.keyEntries, action.entries);
-      const grew = keyEntries.length > state.keyEntries.length;
+      // New entries, or a new value for an old one ("anna" is now "Anna").
+      const changed = keyEntries.some((e, i) => e.value !== state.keyEntries[i]?.value);
       return {
         ...state,
         scrubbed: action.masked,
         keyEntries,
         keyCreatedAt: state.keyCreatedAt ?? action.at,
-        keyDownloaded: state.keyDownloaded && !grew,
+        keyDownloaded: state.keyDownloaded && !changed,
       };
     }
     case "keyDownloaded":
