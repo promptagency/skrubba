@@ -32,7 +32,6 @@ import { WordList } from "./WordList.tsx";
 
 type Mode = "scrub" | "restore";
 
-const DEBOUNCE_MS = 300;
 const SHOW_AFTER_MS = 400;
 /** After this long a clipboard write is no longer tied to the key press that asked for it. */
 const COPY_WAIT_MS = 3000;
@@ -41,6 +40,7 @@ const FLASH_MS = 1200;
 export function App() {
   const { state, session } = useSession();
   const { dispatch, masker } = session;
+  const { scan } = state;
   const [flash, setFlash] = useState<string | null>(null);
   const [keyOpen, setKeyOpen] = useState(false);
   const [faqOpen, setFaqOpen] = useState(false);
@@ -51,8 +51,7 @@ export function App() {
   // Kopiera puts a line asking the AI to keep the placeholders before the text.
   const [instruct, setInstruct] = useState(true);
 
-  // How far the model has read the current text, and whether Skrubba is waiting for it.
-  const [scan, setScan] = useState<{ text: string; pct: number } | null>(null);
+  // Whether Skrubba is waiting for the model.
   const [scrubbing, setScrubbing] = useState(false);
   const scrubbingNow = useRef(false);
   const showScan = useShownAfter(scan !== null && scan.text === state.text, SHOW_AFTER_MS);
@@ -76,16 +75,6 @@ export function App() {
     if (!announcing.current) setAnnounce("");
   }, [state.text, state.wordListRaw, state.manual, mode]);
 
-  /** Progress for a model run on `text`: starts the line at 0 % and only ever moves it forward. */
-  const trackScan = useCallback((text: string) => {
-    setScan((s) => (s?.text === text ? s : { text, pct: 0 }));
-    return (done: number, total: number) => {
-      const pct = total ? Math.floor((done / total) * 100) : 100;
-      setScan((s) => (s?.text === text ? { text, pct: Math.max(s.pct, pct) } : s));
-    };
-  }, []);
-  const endScan = useCallback((text: string) => setScan((s) => (s?.text === text ? null : s)), []);
-
   // A file dropped anywhere outside the panes would make the browser open it
   // and lose the session (text and kodnyckel live only in memory). Hold it.
   useEffect(() => {
@@ -105,50 +94,15 @@ export function App() {
   const answerPane = useRef<TextPaneHandle>(null);
   const copyButton = useRef<HTMLButtonElement>(null);
   const focusCopy = useRef(false);
-  const pasted = useRef(false);
   const latest = useRef(state);
   latest.current = state;
 
   const wordList = parseWordList(state.wordListRaw);
-  const modelStatus = state.model.status;
 
   // Load the model in the background. The Skrubba card waits for it.
   useEffect(() => {
-    controlledByServiceWorker()
-      .then((controlled) =>
-        masker.init(
-          ({ loaded, total }) =>
-            dispatch({ type: "model", model: { status: "loading", pct: Math.floor((loaded / total) * 100) } }),
-          { browserCache: !controlled },
-        ),
-      )
-      .then(
-        () => dispatch({ type: "model", model: { status: "ready" } }),
-        () => dispatch({ type: "model", model: { status: "rulesOnly" } }),
-      );
-  }, [masker, dispatch]);
-
-  // Rules and word list first, then the model when it is ready. Immediately
-  // after a paste, otherwise after 300 ms of quiet.
-  useEffect(() => {
-    const { text } = state;
-    const input: MaskInput = { wordList: parseWordList(state.wordListRaw), manual: state.manual };
-    const delay = pasted.current ? 0 : DEBOUNCE_MS;
-    pasted.current = false;
-    const timer = setTimeout(() => {
-      dispatch({ type: "setEntities", text, entities: masker.maskRules(text, input) });
-      if (modelStatus === "ready" && text) {
-        masker
-          .mask(text, input, { onProgress: trackScan(text) })
-          .then(
-            (entities) => dispatch({ type: "setEntities", text, entities }),
-            () => {}, // a failed or outgrown NER run keeps the rule entities on screen
-          )
-          .finally(() => endScan(text));
-      }
-    }, delay);
-    return () => clearTimeout(timer);
-  }, [masker, dispatch, state.text, state.wordListRaw, state.manual, state.round, modelStatus, trackScan, endScan]);
+    void session.loadModel(controlledByServiceWorker().then((controlled) => ({ browserCache: !controlled })));
+  }, [session]);
 
   // Warn before the tab closes with a key that only exists here.
   useEffect(() => {
@@ -172,7 +126,7 @@ export function App() {
       setScrubbing(true);
       scrubbingNow.current = true;
       try {
-        entities = await masker.mask(s.text, input, { onProgress: trackScan(s.text) });
+        entities = await masker.mask(s.text, input, { onProgress: session.trackScan(s.text) });
       } catch (e) {
         // A run stopped by a newer text is nothing to tell; a model that failed or hung is.
         if (!(e instanceof DOMException && e.name === "AbortError")) dispatch({ type: "toast", message: t("toast.modelFailed") });
@@ -180,7 +134,7 @@ export function App() {
       } finally {
         setScrubbing(false);
         scrubbingNow.current = false;
-        endScan(s.text);
+        session.endScan(s.text);
       }
     } else entities = masker.maskRules(s.text, input);
     const now = latest.current;
@@ -195,7 +149,7 @@ export function App() {
     // The key is recorded now, not on copy: the result can be copied by hand too.
     dispatch({ type: "scrubbed", masked, entries: key.entries, at: key.createdAt });
     return masked;
-  }, [masker, dispatch, trackScan, endScan]);
+  }, [session, masker, dispatch]);
 
   // Avskrubba always starts from the answer as pasted, with the suggestions
   // accepted so far.
@@ -340,7 +294,6 @@ export function App() {
     }
     if (state.keyEntries.length > 0 && !window.confirm(t("action.newTextConfirm"))) return;
     setFileJob(null);
-    pasted.current = true;
     session.newText(text);
     setTimeout(() => editor.current?.focus());
   }
@@ -437,8 +390,7 @@ export function App() {
                     className="link"
                     disabled={state.model.status === "loading"}
                     onClick={() => {
-                      dispatch({ type: "loadExample", text: EXAMPLE.text, wordList: EXAMPLE.wordList });
-                      pasted.current = true;
+                      session.loadExample(EXAMPLE.text, EXAMPLE.wordList);
                       editor.current?.focus();
                     }}
                   >
@@ -473,10 +425,7 @@ export function App() {
                 text={state.text}
                 entities={fresh}
                 flash={flash}
-                onChange={(text, wasPaste) => {
-                  pasted.current = wasPaste;
-                  dispatch({ type: "setText", text });
-                }}
+                onChange={session.setText}
                 onPasteJoined={setPasteUndo}
                 onScrubSelection={(term) => dispatch({ type: "addManual", term })}
                 onToggleKeep={(placeholder) => dispatch({ type: "toggleKeep", placeholder })}
@@ -504,8 +453,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => {
-                  pasted.current = true;
-                  dispatch({ type: "setText", text: pasteUndo.original });
+                  session.setText(pasteUndo.original, true);
                   setPasteUndo(null);
                   editor.current?.focus();
                 }}

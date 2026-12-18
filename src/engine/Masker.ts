@@ -154,7 +154,7 @@ export interface Masker {
   /**
    * maskRules plus NER, merged. The model runs once per text: a call for the
    * same text joins the run, and a call for a new text stops the old run,
-   * whose promise then rejects with an AbortError.
+   * whose promise then rejects with an AbortError. So do loadKey and reset.
    */
   mask(text: string, input: MaskInput, opts?: MaskOptions): Promise<Entity[]>;
   applyMask(text: string, entities: Entity[], wordList: string[]): { masked: string; key: Key };

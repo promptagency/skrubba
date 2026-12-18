@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Entity, Key, Masker, MaskInput, Span } from "../engine/index.ts";
 import { MaskeraMasker } from "../engine/maskeraMasker.ts";
-import type { Key, Masker, Span } from "../engine/index.ts";
 import { createSession } from "./createSession.ts";
 
 const key: Key = {
@@ -14,6 +14,78 @@ const key: Key = {
 /** The real engine without a model: numbering is what these tests are about. */
 function rulesMasker(): Masker {
   return new MaskeraMasker({ init: () => Promise.resolve(), detect: () => Promise.resolve([] as Span[]) });
+}
+
+const entity = (value: string, source: Entity["source"]): Entity => ({
+  id: value,
+  value,
+  type: "NAMN",
+  placeholder: `[NAMN_${value}]`,
+  occurrences: [],
+  active: true,
+  source,
+});
+
+/**
+ * An engine whose model run the test ends by hand. Like the real one it has one
+ * run at a time: a new text, a reset or a key stops it with an AbortError.
+ */
+function handMasker() {
+  let run: { text: string; calls: Array<{ input: MaskInput; resolve(e: Entity[]): void; reject(e: unknown): void; progress?(d: number, t: number): void }> } | null = null;
+  const stopped: Array<() => void> = [];
+  const read: string[] = [];
+  const stop = () => {
+    const calls = run?.calls ?? [];
+    run = null;
+    // The real engine notices only when the part being read is done.
+    stopped.push(() => calls.forEach((c) => c.reject(new DOMException("stopped", "AbortError"))));
+  };
+  const words = (input: MaskInput) => [...input.manual, ...input.wordList].map((w) => entity(w, "wordlist"));
+  const masker: Masker = {
+    init: () => Promise.resolve(),
+    maskRules: (text, input) => (text ? [entity("regel", "rule"), ...words(input)] : []),
+    mask(text, input, opts) {
+      if (run?.text !== text) {
+        stop();
+        run = { text, calls: [] };
+        read.push(text);
+      }
+      opts?.onProgress?.(0, 100);
+      return new Promise((resolve, reject) => run!.calls.push({ input, resolve, reject, progress: opts?.onProgress }));
+    },
+    applyMask: () => ({ masked: "", key }),
+    loadKey: stop,
+    reset: stop,
+    restore: (text) => ({ text, restored: [], suggestions: [], unknown: [] }),
+  };
+  const end = (how: (c: NonNullable<typeof run>["calls"][number]) => void) => {
+    const calls = run!.calls;
+    run = null;
+    calls.forEach(how);
+    return vi.advanceTimersByTimeAsync(0);
+  };
+  return {
+    masker,
+    /** Texts the model was started on. */
+    read,
+    progress: (done: number) => run!.calls.forEach((c) => c.progress?.(done, 100)),
+    finish: () => end((c) => c.resolve([entity("modell", "model"), ...words(c.input)])),
+    fail: () => end((c) => c.reject(new Error("model failed"))),
+    /** Let the stopped runs reject. */
+    settleStopped: () => {
+      stopped.splice(0).forEach((f) => f());
+      return vi.advanceTimersByTimeAsync(0);
+    },
+  };
+}
+
+async function readySession() {
+  const hand = handMasker();
+  const session = createSession(hand.masker);
+  await session.loadModel(Promise.resolve({ browserCache: true }));
+  await vi.advanceTimersByTimeAsync(300);
+  const found = () => session.getState().entities.map((e) => e.value);
+  return { ...hand, session, found };
 }
 
 const placeholders = (masker: Masker, word: string) =>
@@ -44,14 +116,6 @@ describe("starting over", () => {
     expect(placeholders(masker, "Havsvind")).toEqual(["[ORD_4]"]);
   });
 
-  it("starts a new round even when the document has the same text", () => {
-    const session = createSession(rulesMasker());
-    session.newText("Anna");
-    const { round } = session.getState();
-    session.newText("Anna");
-    expect(session.getState()).toMatchObject({ text: "Anna", entities: [], round: round + 1 });
-  });
-
   it("tells listeners until they unsubscribe", () => {
     const session = createSession(rulesMasker());
     let calls = 0;
@@ -62,5 +126,107 @@ describe("starting over", () => {
     stop();
     session.clearAll();
     expect(calls).toBe(before);
+  });
+});
+
+describe("detection", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("waits for 300 ms of quiet, then shows the rules' finds, then the model's", async () => {
+    const { session, read, found, finish } = await readySession();
+    session.setText("An");
+    await vi.advanceTimersByTimeAsync(299);
+    session.setText("Anna");
+    await vi.advanceTimersByTimeAsync(299);
+    expect(found()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(found()).toEqual(["regel"]);
+    await finish();
+    expect(found()).toEqual(["modell"]);
+    expect(read).toEqual(["Anna"]);
+  });
+
+  it("reads a paste at once", async () => {
+    const { session, found } = await readySession();
+    session.setText("Anna", true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(found()).toEqual(["regel"]);
+  });
+
+  it("looks again when Egna ord or a marked word changes", async () => {
+    const { session, found, finish } = await readySession();
+    session.setText("Anna", true);
+    await vi.advanceTimersByTimeAsync(0);
+    await finish();
+    session.dispatch({ type: "setWordList", raw: "Havsvind" });
+    session.dispatch({ type: "addManual", term: "Nordljus" });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(found()).toEqual(["regel", "Nordljus", "Havsvind"]);
+    await finish();
+    expect(found()).toEqual(["modell", "Nordljus", "Havsvind"]);
+  });
+
+  it("reads a document again even when its text is the one already there", async () => {
+    const { session, read, found, finish } = await readySession();
+    session.setText("Anna", true);
+    await vi.advanceTimersByTimeAsync(0);
+    await finish();
+    session.newText("Anna");
+    expect(found()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(0);
+    await finish();
+    expect(found()).toEqual(["modell"]);
+    expect(read).toEqual(["Anna", "Anna"]);
+  });
+
+  it("drops what the model found in a text that has since changed", async () => {
+    const { session, found, finish } = await readySession();
+    session.setText("Anna", true);
+    await vi.advanceTimersByTimeAsync(0);
+    session.setText("Anna B");
+    await finish();
+    expect(found()).toEqual(["regel"]);
+  });
+
+  it("keeps the rules' finds when the model fails, and when it could not be loaded", async () => {
+    const { session, found, fail } = await readySession();
+    session.setText("Anna", true);
+    await vi.advanceTimersByTimeAsync(0);
+    await fail();
+    expect(found()).toEqual(["regel"]);
+    expect(session.getState().scan).toBeNull();
+
+    const { masker, read } = handMasker();
+    const alone = createSession({ ...masker, init: () => Promise.reject(new Error("offline")) });
+    await alone.loadModel(Promise.resolve({ browserCache: true }));
+    expect(alone.getState().model).toEqual({ status: "rulesOnly" });
+    alone.setText("Anna", true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(alone.getState().entities.map((e) => e.value)).toEqual(["regel"]);
+    expect(read).toEqual([]);
+  });
+
+  it("shows progress that only moves forward, and none once the reading ends", async () => {
+    const { session, progress, finish } = await readySession();
+    session.setText("Anna", true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.getState().scan).toEqual({ text: "Anna", pct: 0 });
+    progress(60);
+    progress(40);
+    expect(session.getState().scan?.pct).toBe(60);
+    await finish();
+    expect(session.getState().scan).toBeNull();
+  });
+
+  it("keeps the new reading's progress when the stopped one for the same text ends", async () => {
+    const { session, settleStopped } = await readySession();
+    session.setText("Anna", true);
+    await vi.advanceTimersByTimeAsync(0);
+    session.newText("Anna");
+    expect(session.getState().scan).toBeNull();
+    await vi.advanceTimersByTimeAsync(0);
+    await settleStopped();
+    expect(session.getState().scan).toEqual({ text: "Anna", pct: 0 });
   });
 });
