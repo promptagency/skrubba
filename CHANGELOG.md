@@ -4,6 +4,12 @@ Notable changes to Skrubba. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [1.9.10] - 2026-12-19
+
+### Security
+
+- **semver updated to 7.8.6.** Earlier 7.x versions had a moderate vulnerability in how version ranges are read (GHSA-rfgr-cjwv-66j6). It is not part of the built app, so skrubba.app was not affected.
+
 ## [1.9.9] - 2026-12-19
 
 ### Fixed
@@ -367,7 +373,8 @@ First tagged version, before the public launch.
 - **Light and dark themes**, keyboard shortcuts, and a layout that works down to 390 px. Checked against WCAG 2.2 AA with axe-core.
 - **Privacy by construction.** No requests to any other origin (enforced by a Content Security Policy and tested), and no text stored in localStorage, sessionStorage, IndexedDB or cookies (tested).
 
-[Unreleased]: https://github.com/promptagency/skrubba/compare/v1.9.9...HEAD
+[Unreleased]: https://github.com/promptagency/skrubba/compare/v1.9.10...HEAD
+[1.9.10]: https://github.com/promptagency/skrubba/compare/v1.9.9...v1.9.10
 [1.9.9]: https://github.com/promptagency/skrubba/compare/v1.9.8...v1.9.9
 [1.9.8]: https://github.com/promptagency/skrubba/compare/v1.9.7...v1.9.8
 [1.9.7]: https://github.com/promptagency/skrubba/compare/v1.9.6...v1.9.7
