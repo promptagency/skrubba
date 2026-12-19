@@ -143,7 +143,8 @@ describe("detection", () => {
     session.setText("Anna");
     await vi.advanceTimersByTimeAsync(299);
     expect(found()).toEqual([]);
-    await vi.advanceTimersByTimeAsync(1);
+    // Detection at 300 ms, the rules' finds one task later.
+    await vi.advanceTimersByTimeAsync(2);
     expect(found()).toEqual(["regel"]);
     await finish();
     expect(found()).toEqual(["modell"]);
@@ -153,7 +154,7 @@ describe("detection", () => {
   it("reads a paste at once", async () => {
     const { session, found } = await readySession();
     session.setText("Anna", true);
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(1);
     expect(found()).toEqual(["regel"]);
   });
 
@@ -164,10 +165,25 @@ describe("detection", () => {
     await finish();
     session.setWordList("Havsvind");
     session.addManual("Nordljus");
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(301);
     expect(found()).toEqual(["regel", "Nordljus", "Havsvind"]);
     await finish();
     expect(found()).toEqual(["modell", "Nordljus", "Havsvind"]);
+  });
+
+  it("keeps the model's finds in the list while it looks again at a text already read", async () => {
+    const name: Span = { start: 0, end: 15, type: "NAMN", source: "model" };
+    const session = createSession(new MaskeraMasker({ init: () => Promise.resolve(), detect: () => Promise.resolve([name]) }));
+    await session.loadModel(Promise.resolve({ browserCache: true }));
+    session.setText("Johan Lindqvist ringde om Nordljus.");
+    await session.scrub(); // before the 300 ms are over, so detection is still to come
+    const lists: string[][] = [];
+    session.subscribe(() => lists.push(session.getState().entities.map((e) => e.value)));
+    await vi.advanceTimersByTimeAsync(310);
+    session.setWordList("Nordljus");
+    await vi.advanceTimersByTimeAsync(310);
+    expect(lists.at(-1)).toEqual(["Johan Lindqvist", "Nordljus"]);
+    expect(lists.filter((l) => !l.includes("Johan Lindqvist"))).toEqual([]);
   });
 
   it("reads a document again even when its text is the one already there", async () => {
@@ -186,7 +202,7 @@ describe("detection", () => {
   it("drops what the model found in a text that has since changed", async () => {
     const { session, found, finish } = await readySession();
     session.setText("Anna", true);
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(1);
     session.setText("Anna B");
     await finish();
     expect(found()).toEqual(["regel"]);

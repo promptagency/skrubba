@@ -62,15 +62,22 @@ export function createSession(masker: Masker) {
   async function detect(): Promise<void> {
     const { text, model } = view;
     const input = maskInput();
-    dispatch({ type: "setEntities", text, entities: masker.maskRules(text, input) });
-    if (model.status !== "ready" || !text) return;
+    const rules = masker.maskRules(text, input);
+    const showRules = () => dispatch({ type: "setEntities", text, entities: rules });
+    if (model.status !== "ready" || !text) return showRules();
+    // One task later: a text the model has already read answers before that, and
+    // dropping its finds for a moment would take the focus from a row in Uppgifter.
+    const rulesTimer = setTimeout(showRules);
     try {
       const entities = await masker.mask(text, input, { onProgress: trackScan(text) });
+      clearTimeout(rulesTimer);
       dispatch({ type: "setEntities", text, entities });
     } catch (e) {
-      // The rule entities stay on screen. A stopped run leaves the progress
-      // alone: it belongs to the run that replaced it, maybe for the same text.
+      clearTimeout(rulesTimer);
+      // A stopped run leaves the progress alone: it belongs to the run that
+      // replaced it, maybe for the same text.
       if (isAbort(e)) return;
+      showRules();
     }
     endScan(text);
   }

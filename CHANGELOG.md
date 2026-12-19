@@ -4,6 +4,10 @@ Notable changes to Skrubba. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Fixed
+
+- **Rows in Uppgifter keep keyboard focus.** When Uppgifter was opened right after Skrubba was pressed, the list could be redrawn and the chosen row lose focus, so Space did nothing. This came with 1.9.7.
+
 ## [1.9.8] - 2026-12-19
 
 ### Security
