@@ -4,6 +4,8 @@ Notable changes to Skrubba. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [1.9.7] - 2026-12-19
+
 ### Fixed
 
 - **A word added while Skrubba waits is masked.** A word added to Egna ord or marked in the text while Skrubba waited for the model could be left in clear text in the result. Skrubba now masks again with the new words before it shows the result.
@@ -349,7 +351,8 @@ First tagged version, before the public launch.
 - **Light and dark themes**, keyboard shortcuts, and a layout that works down to 390 px. Checked against WCAG 2.2 AA with axe-core.
 - **Privacy by construction.** No requests to any other origin (enforced by a Content Security Policy and tested), and no text stored in localStorage, sessionStorage, IndexedDB or cookies (tested).
 
-[Unreleased]: https://github.com/promptagency/skrubba/compare/v1.9.6...HEAD
+[Unreleased]: https://github.com/promptagency/skrubba/compare/v1.9.7...HEAD
+[1.9.7]: https://github.com/promptagency/skrubba/compare/v1.9.6...v1.9.7
 [1.9.6]: https://github.com/promptagency/skrubba/compare/v1.9.5...v1.9.6
 [1.9.5]: https://github.com/promptagency/skrubba/compare/v1.9.4...v1.9.5
 [1.9.4]: https://github.com/promptagency/skrubba/compare/v1.9.3...v1.9.4
