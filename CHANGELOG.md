@@ -4,6 +4,16 @@ Notable changes to Skrubba. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [1.9.8] - 2026-12-19
+
+### Security
+
+- **Vite updated to 8.3.8.** Earlier 8.3 versions had a critical vulnerability in the development server (GHSA-p4f5-76q4-ffq7). Vite only builds the app, so skrubba.app was not affected.
+
+### Changed
+
+- **The CSV timing test no longer fails on a busy machine.** It now reads enough rows to measure reliably. Nothing in the app changed.
+
 ## [1.9.7] - 2026-12-19
 
 ### Fixed
@@ -351,7 +361,8 @@ First tagged version, before the public launch.
 - **Light and dark themes**, keyboard shortcuts, and a layout that works down to 390 px. Checked against WCAG 2.2 AA with axe-core.
 - **Privacy by construction.** No requests to any other origin (enforced by a Content Security Policy and tested), and no text stored in localStorage, sessionStorage, IndexedDB or cookies (tested).
 
-[Unreleased]: https://github.com/promptagency/skrubba/compare/v1.9.7...HEAD
+[Unreleased]: https://github.com/promptagency/skrubba/compare/v1.9.8...HEAD
+[1.9.8]: https://github.com/promptagency/skrubba/compare/v1.9.7...v1.9.8
 [1.9.7]: https://github.com/promptagency/skrubba/compare/v1.9.6...v1.9.7
 [1.9.6]: https://github.com/promptagency/skrubba/compare/v1.9.5...v1.9.6
 [1.9.5]: https://github.com/promptagency/skrubba/compare/v1.9.4...v1.9.5
