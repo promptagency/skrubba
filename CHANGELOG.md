@@ -4,6 +4,8 @@ Notable changes to Skrubba. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [1.9.9] - 2026-12-19
+
 ### Fixed
 
 - **Rows in Uppgifter keep keyboard focus.** When Uppgifter was opened right after Skrubba was pressed, the list could be redrawn and the chosen row lose focus, so Space did nothing. This came with 1.9.7.
@@ -365,7 +367,8 @@ First tagged version, before the public launch.
 - **Light and dark themes**, keyboard shortcuts, and a layout that works down to 390 px. Checked against WCAG 2.2 AA with axe-core.
 - **Privacy by construction.** No requests to any other origin (enforced by a Content Security Policy and tested), and no text stored in localStorage, sessionStorage, IndexedDB or cookies (tested).
 
-[Unreleased]: https://github.com/promptagency/skrubba/compare/v1.9.8...HEAD
+[Unreleased]: https://github.com/promptagency/skrubba/compare/v1.9.9...HEAD
+[1.9.9]: https://github.com/promptagency/skrubba/compare/v1.9.8...v1.9.9
 [1.9.8]: https://github.com/promptagency/skrubba/compare/v1.9.7...v1.9.8
 [1.9.7]: https://github.com/promptagency/skrubba/compare/v1.9.6...v1.9.7
 [1.9.6]: https://github.com/promptagency/skrubba/compare/v1.9.5...v1.9.6
