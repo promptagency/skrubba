@@ -176,7 +176,9 @@ describe("7. linear growth: ten times the input takes at most twenty times as lo
   const LINE = `Tilda Granqvist, ${PNR}, ringer 070-123 45 67 om Lingonstigen 14B, 123 45 Hagfors.`;
   const READERS: Array<[name: string, file: string, make: (n: number) => Uint8Array]> = [
     ["txt", "brev.txt", (n) => new TextEncoder().encode(`${LINE}\n`.repeat(n))],
-    ["csv", "lista.csv", (n) => new TextEncoder().encode(`Namn;Nummer;Ort\n${`Tilda Granqvist;${PNR};Hagfors\n`.repeat(n)}`)],
+    // 5 000 and 50 000 rows (1 800 000 characters, under the text cap): at 2 000 the small run took
+    // under 1 ms, and with the whole suite running beside it the linear reader often measured over 20.
+    ["csv", "lista.csv", (n) => new TextEncoder().encode(`Namn;Nummer;Ort\n${`Tilda Granqvist;${PNR};Hagfors\n`.repeat(2.5 * n)}`)],
     ["html", "sida.html", (n) => new TextEncoder().encode(`<table>${`<tr><td>${LINE}</td><td>x</td></tr>`.repeat(n)}</table>`)],
     ["rtf", "brev.rtf", (n) => latin1(`{\\rtf1 ${`Tilda Granqvist\\tab Hagfors\\par `.repeat(n)}}`)],
     ["docx", "avtal.docx", (n) => buildDocx({ body: wp(LINE).repeat(n) })],
